@@ -159,15 +159,100 @@ MDI.register('company', (root, setTitle) => {
   render();
 });
 
+// IndexedDB helper for keeping a linked PC Folder handle across reloads (Chrome/Edge desktop)
+const DbHandleStore = {
+  open() {
+    return new Promise((resolve, reject) => {
+      if (!window.indexedDB) return reject(new Error('IndexedDB not supported'));
+      const req = indexedDB.open('newtech_erp_handles', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('handles');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+  async save(handle) {
+    const idb = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = idb.transaction('handles', 'readwrite');
+      tx.objectStore('handles').put(handle, 'db_dir');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+  async load() {
+    try {
+      const idb = await this.open();
+      return await new Promise((resolve, reject) => {
+        const tx = idb.transaction('handles', 'readonly');
+        const req = tx.objectStore('handles').get('db_dir');
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => reject(req.error);
+      });
+    } catch { return null; }
+  },
+  async clear() {
+    try {
+      const idb = await this.open();
+      return await new Promise((resolve) => {
+        const tx = idb.transaction('handles', 'readwrite');
+        tx.objectStore('handles').delete('db_dir');
+        tx.oncomplete = () => resolve();
+      });
+    } catch {}
+  }
+};
+
+async function fetchAuthBlob(url) {
+  const headers = {};
+  if (APP.authToken) headers.Authorization = `Bearer ${APP.authToken}`;
+  const resp = await fetch(url, { headers });
+  if (!resp.ok) throw new Error(`Server returned HTTP ${resp.status} for ${url}`);
+  return resp.blob();
+}
+
+async function writeFileToDir(dirHandle, filename, data) {
+  const fh = await dirHandle.getFileHandle(filename, { create: true });
+  const w = await fh.createWritable();
+  await w.write(data);
+  await w.close();
+}
+
 // Comprehensive Rich Settings (Database & MS Access Sync, Gemini AI Model, Menu Customization, UI/Window, GST/Reports/Print, WhatsApp, Slabs, Series)
 MDI.register('settings', (root, setTitle) => {
   setTitle('Settings — Database, AI Model, Menus, Print & GST');
   let activeTab = 'db';
+  let pickedDirHandle = null;
+  let detectedFiles = [];
+  let scanSource = '';
+  let scanBanner = '';
+
+  const DB_EXT_RE = /\.(accdb|mdb|db|sqlite|sqlite3)$/i;
+
+  const scanDirHandle = async handle => {
+    const found = [];
+    for await (const [name, entry] of handle.entries()) {
+      if (entry.kind === 'file' && DB_EXT_RE.test(name)) {
+        const f = await entry.getFile();
+        found.push({
+          name,
+          ext: name.slice(name.lastIndexOf('.')).toLowerCase(),
+          kind: /\.(accdb|mdb)$/i.test(name) ? 'MS_ACCESS' : 'SQLITE',
+          size_bytes: f.size,
+          modified_at: new Date(f.lastModified).toISOString()
+        });
+      }
+    }
+    found.sort((a, b) => a.name.localeCompare(b.name));
+    return found;
+  };
 
   const render = async () => {
     const s = APP.settings || {};
     let dbStatus = null;
     try { dbStatus = await Core.api('/api/db/status'); } catch {}
+    if (!pickedDirHandle) {
+      pickedDirHandle = await DbHandleStore.load();
+    }
     const models = APP.allowedModels || ['gemini-helium', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen'];
     const tabBtn = (id, lbl) => `<button type="button" class="vb-btn ${activeTab === id ? 'primary' : ''}" data-stab="${id}">${lbl}</button>`;
 
@@ -187,9 +272,10 @@ MDI.register('settings', (root, setTitle) => {
           <div class="info-strip" style="margin-bottom:8px;">
             Active Live Server Storage: <b>${Core.esc(dbStatus?.engine_live || 'SQLite (Local Offline-First)')}</b>
             (${Core.fmtNum((dbStatus?.active_file_bytes || 0) / 1024, 1)} KB) |
+            Linked DB: <b>${Core.esc(dbStatus?.linked_db_file || 'Default SQLite')}</b> |
             Last Sync: <b>${Core.esc(dbStatus?.last_sync_at || 'Not yet synced')}</b> |
-            Pending Browser Queue: <b>${Core.getOfflineQueue().length}</b>
-            <br><small>Desktop MS Access (.accdb/.mdb) location is saved below for your local Windows sync bridge. Use "Export MS Access XML" to open/import all live tables in MS Access or Excel anytime.</small>
+            Pending Queue: <b>${Core.getOfflineQueue().length}</b>
+            ${pickedDirHandle ? `<br><span style="color:#1b5e20;"><b>✔ Linked PC Folder:</b> ${Core.esc(pickedDirHandle.name)} (Direct write ready in Chrome/Edge)</span>` : ''}
           </div>
           <div class="vb-grid-form">
             <div class="vb-field"><label>Database Engine Mode</label>
@@ -199,8 +285,12 @@ MDI.register('settings', (root, setTitle) => {
                 <option value="MS_ACCESS_BRIDGE" ${s.db_engine_mode === 'MS_ACCESS_BRIDGE' ? 'selected' : ''}>MS Access Desktop (.accdb/.mdb) Bridge</option>
               </select>
             </div>
-            <div class="vb-field" style="grid-column:span 2;"><label>Saved Database File Location (Path)</label>
-              <input id="st-db-loc" data-nocap="1" value="${Core.esc(s.db_location || './data/newtech_gst.db')}" placeholder="e.g. D:\\NEWTECH\\newtech_gst.accdb" />
+            <div class="vb-field" style="grid-column:span 2;"><label>Computer Drive / Folder Location (e.g. D:\\NEWTECH\\Data)</label>
+              <div class="field-with-add" style="gap:4px;">
+                <input id="st-db-loc" data-nocap="1" value="${Core.esc(s.db_location || './data/newtech_gst.db')}" placeholder="e.g. D:\\NEWTECH\\Data or D:\\NEWTECH\\newtech_gst.accdb" />
+                <button type="button" class="vb-btn primary" id="st-browse-dir" title="Pick a folder on your PC (Chrome/Edge desktop)">📁 Browse Folder</button>
+                <button type="button" class="vb-btn" id="st-scan-loc" title="Check if database exists at this path">🔍 Check Path</button>
+              </div>
             </div>
             <div class="vb-field"><label>Enable Background Sync</label>
               <select id="st-sync-en"><option value="1" ${s.sync_enabled !== '0' ? 'selected' : ''}>Yes (Sync when Online)</option><option value="0" ${s.sync_enabled === '0' ? 'selected' : ''}>Disabled</option></select>
@@ -212,11 +302,45 @@ MDI.register('settings', (root, setTitle) => {
               <input id="st-sync-min" type="number" min="1" max="120" value="${Core.esc(s.sync_auto_minutes || '5')}" />
             </div>
           </div>
-          <div class="vb-actions" style="margin-top:8px;">
+
+          <div id="st-scan-panel" style="margin-top:8px;padding:7px 9px;background:#eef5ff;border:1px solid #8ea8c6;display:${(scanBanner || detectedFiles.length) ? 'block' : 'none'};">
+            <div style="font-weight:bold;color:#0d47a1;margin-bottom:4px;">${Core.esc(scanBanner || 'Folder scan results')}</div>
+            ${detectedFiles.length ? `
+              <table class="vb-table" style="margin-top:4px;">
+                <thead><tr><th>Detected Database File</th><th>Type</th><th class="num">Size (KB)</th><th>Modified</th><th>Action</th></tr></thead>
+                <tbody>
+                  ${detectedFiles.map(f => `
+                    <tr>
+                      <td><b>${Core.esc(f.name)}</b></td>
+                      <td>${f.kind === 'MS_ACCESS' ? '<span class="badge badge-green">MS Access</span>' : '<span class="badge">SQLite</span>'}</td>
+                      <td class="num">${Core.fmtNum(f.size_bytes / 1024, 1)}</td>
+                      <td>${Core.esc((f.modified_at || '').slice(0, 16).replace('T', ' '))}</td>
+                      <td><button type="button" class="vb-btn primary" data-link-file="${Core.esc(f.name)}" style="padding:1px 8px;">✅ Select &amp; Link</button></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            ` : `
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
+                <span>Is folder me koi database file nahi mili. App ke live data ke saath <b>MS Access DB (.accdb/.mdb)</b> aur link kit yahin create karein:</span>
+                <button type="button" class="vb-btn primary" id="st-create-link-now">➕ Create &amp; Link MS Access DB Here</button>
+              </div>
+            `}
+          </div>
+
+          <div class="vb-actions" style="margin-top:8px;flex-wrap:wrap;">
+            <button class="vb-btn primary" id="st-create-btn">➕ Create / Link DB at Path</button>
+            ${pickedDirHandle ? `<button class="vb-btn wa-btn" id="st-sync-dir">💾 Sync to Linked PC Folder</button>` : ''}
+            ${pickedDirHandle ? `<button class="vb-btn" id="st-unlink-dir">Unlink Folder</button>` : ''}
             <button class="vb-btn primary" id="st-sync-now">🔄 Sync Now</button>
             <button class="vb-btn" id="st-bkp">💿 Backup Local DB</button>
             <button class="vb-btn xls-btn" id="st-dl-db">⬇ Download SQLite (.db)</button>
             <button class="vb-btn pdf-btn" id="st-dl-access">📊 Export MS Access XML</button>
+            <button class="vb-btn" id="st-dl-vbs">🧰 Download Auto-Create Script (.vbs)</button>
+            <button class="vb-btn" id="st-dl-bat">▶ Download Launcher (.bat)</button>
+          </div>
+          <div style="font-size:10px;color:#334;margin-top:5px;">
+            <b>Kaise kaam karta hai:</b> Apne PC ke drive folder (jaise <code>D:\\NEWTECH\\Data</code>) ko <b>Browse Folder</b> (Chrome/Edge desktop par) ya path box se choose karein. Agar wahan <code>.accdb/.mdb/.db</code> pehle se hai to <b>Select &amp; Link</b> karein. Agar nahi hai to <b>Create &amp; Link MS Access DB</b> wahan <code>newtech_gst_data.xml</code> + <code>Create_Or_Link_MSAccess.vbs</code> + <code>.bat</code> bana dega — bas folder me <b>Create_Or_Link_MSAccess.bat</b> double-click karte hi native MS Access database (11 live tables ke saath) ban kar app se link ho jayega.
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
@@ -465,11 +589,136 @@ MDI.register('settings', (root, setTitle) => {
       } catch (e) { Core.toast(e.message, true); }
     };
 
+    const writeKitToPickedDir = async (dirHandle, selectedFile = '') => {
+      const perm = await dirHandle.requestPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') throw new Error('Folder write permission denied.');
+      const [xmlBlob, vbsBlob, batBlob, sqlBlob, dbBlob] = await Promise.all([
+        fetchAuthBlob('/api/db/export-access-xml'),
+        fetchAuthBlob('/api/db/access-script?kind=vbs'),
+        fetchAuthBlob('/api/db/access-script?kind=bat'),
+        fetchAuthBlob('/api/db/access-script?kind=sql'),
+        fetchAuthBlob('/api/db/download')
+      ]);
+      await writeFileToDir(dirHandle, 'newtech_gst_data.xml', xmlBlob);
+      await writeFileToDir(dirHandle, 'Create_Or_Link_MSAccess.vbs', vbsBlob);
+      await writeFileToDir(dirHandle, 'Create_Or_Link_MSAccess.bat', batBlob);
+      await writeFileToDir(dirHandle, 'newtech_schema_access.sql', sqlBlob);
+      if (!selectedFile) {
+        await writeFileToDir(dirHandle, 'newtech_gst_snapshot.db', dbBlob);
+      }
+      const meta = {
+        app: 'NEWTECH_GST_ERP',
+        folder: dirHandle.name,
+        linked_db: selectedFile || 'newtech_gst.accdb',
+        updated_at: new Date().toISOString()
+      };
+      await writeFileToDir(dirHandle, 'db_link.json', JSON.stringify(meta, null, 2));
+      return meta;
+    };
+
+    const doCreateOrLink = async (selectedFile = '') => {
+      const locVal = root.querySelector('#st-db-loc').value.trim();
+      if (!locVal) return Core.toast('Enter or browse a drive/folder path first.', true);
+      try {
+        if (pickedDirHandle && scanSource === 'PC_PICKER') {
+          await writeKitToPickedDir(pickedDirHandle, selectedFile);
+          const res = await Core.api('/api/db/create-or-link', {
+            method: 'POST',
+            body: { location: locVal, selected_file: selectedFile, client_picked: true, link_mode: 'PC_FOLDER' }
+          });
+          scanBanner = res.message;
+          detectedFiles = await scanDirHandle(pickedDirHandle);
+          await Core.refreshBootstrap();
+          Core.toast(res.message);
+          render();
+          return;
+        }
+        const res = await Core.api('/api/db/create-or-link', {
+          method: 'POST',
+          body: { location: locVal, selected_file: selectedFile }
+        });
+        scanSource = 'SERVER';
+        scanBanner = res.message;
+        detectedFiles = res.detected_files || [];
+        await Core.refreshBootstrap();
+        Core.toast(res.message);
+        render();
+      } catch (e) {
+        Core.toast(e.message, true);
+      }
+    };
+
+    root.querySelector('#st-browse-dir').onclick = async () => {
+      if (typeof window.showDirectoryPicker !== 'function') {
+        scanBanner = 'Is browser/preview me direct Folder Picker blocked hai. Apna path box me likh kar "Check Path" dabayein, ya app ko Chrome/Edge me directly open karein (start-app.bat).';
+        detectedFiles = [];
+        render();
+        return;
+      }
+      try {
+        const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+        pickedDirHandle = handle;
+        await DbHandleStore.save(handle);
+        scanSource = 'PC_PICKER';
+        detectedFiles = await scanDirHandle(handle);
+        root.querySelector('#st-db-loc').value = handle.name;
+        scanBanner = detectedFiles.length
+          ? `PC Folder "${handle.name}" scanned: ${detectedFiles.length} existing database file(s) found — neeche se Select & Link karein.`
+          : `PC Folder "${handle.name}" me koi database nahi mili. Neeche "Create & Link MS Access DB Here" dabakar yahin create karein.`;
+        render();
+      } catch (e) {
+        if (e.name === 'AbortError') return;
+        scanBanner = 'Preview frame me browser ne direct folder access roka hai. App ko Windows par Chrome/Edge (http://localhost:3000) me kholkar Browse Folder dabayein, ya neeche path daalkar Auto-Setup Kit download karein.';
+        detectedFiles = [];
+        render();
+      }
+    };
+
+    root.querySelector('#st-scan-loc').onclick = async () => {
+      const locVal = root.querySelector('#st-db-loc').value.trim();
+      if (!locVal) return Core.toast('Enter a drive or folder path first.', true);
+      try {
+        const res = await Core.api('/api/db/scan-location', { method: 'POST', body: { location: locVal } });
+        scanSource = 'SERVER';
+        detectedFiles = res.detected_files || [];
+        scanBanner = `${res.note} [${res.display_path}]`;
+        render();
+      } catch (e) { Core.toast(e.message, true); }
+    };
+
+    root.querySelectorAll('[data-link-file]').forEach(btn => {
+      btn.onclick = () => doCreateOrLink(btn.dataset.linkFile);
+    });
+    if (root.querySelector('#st-create-link-now')) root.querySelector('#st-create-link-now').onclick = () => doCreateOrLink('');
+    root.querySelector('#st-create-btn').onclick = () => doCreateOrLink('');
+
+    if (root.querySelector('#st-sync-dir')) {
+      root.querySelector('#st-sync-dir').onclick = async () => {
+        try {
+          await writeKitToPickedDir(pickedDirHandle, APP.settings.db_linked_file || '');
+          Core.toast(`Synced latest app data into "${pickedDirHandle.name}"!`);
+          render();
+        } catch (e) { Core.toast(e.message, true); }
+      };
+    }
+    if (root.querySelector('#st-unlink-dir')) {
+      root.querySelector('#st-unlink-dir').onclick = async () => {
+        pickedDirHandle = null;
+        detectedFiles = [];
+        scanBanner = '';
+        await DbHandleStore.clear();
+        Core.toast('PC folder unlinked.');
+        render();
+      };
+    }
+
     root.querySelector('#st-refresh').onclick = render;
     root.querySelector('#st-sync-now').onclick = async () => { await Core.syncNow(false); render(); };
     root.querySelector('#st-bkp').onclick = async () => { await Core.backupDb(); render(); };
     root.querySelector('#st-dl-db').onclick = () => Core.downloadProtected('/api/db/download', 'newtech_gst.db').catch(e => Core.toast(e.message, true));
-    root.querySelector('#st-dl-access').onclick = () => Core.downloadProtected('/api/db/export-access-xml', 'NEWTECH_ACCESS_SYNC.xml').catch(e => Core.toast(e.message, true));
+    root.querySelector('#st-dl-access').onclick = () => Core.downloadProtected('/api/db/export-access-xml', 'newtech_gst_data.xml').catch(e => Core.toast(e.message, true));
+    root.querySelector('#st-dl-vbs').onclick = () => Core.downloadProtected('/api/db/access-script?kind=vbs', 'Create_Or_Link_MSAccess.vbs').catch(e => Core.toast(e.message, true));
+    root.querySelector('#st-dl-bat').onclick = () => Core.downloadProtected('/api/db/access-script?kind=bat', 'Create_Or_Link_MSAccess.bat').catch(e => Core.toast(e.message, true));
 
     root.querySelector('#sl-add').onclick = async () => {
       const rate = Number(root.querySelector('#sl-rate').value);

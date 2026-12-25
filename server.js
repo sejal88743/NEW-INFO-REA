@@ -4,8 +4,19 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const dns = require('node:dns').promises;
 const { exec } = require('node:child_process');
-const { db, BACKUP_DIR, DB_PATH, ensureCompanyBooks } = require('./db');
+const { db, DATA_DIR, BACKUP_DIR, DB_PATH, ensureCompanyBooks } = require('./db');
 const { scanEntryImage, lookupGstinViaWeb, ALLOWED_MODELS } = require('./scanner');
+const {
+  sanitizeBaseName,
+  resolveSafeServerFolder,
+  scanFolderFiles,
+  buildAccessXml,
+  buildAccessSql,
+  buildAccessManifest,
+  buildAccessVbs,
+  buildAccessBat,
+  writeAccessKitToFolder
+} = require('./access-bridge');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -1622,8 +1633,12 @@ async function handleApi(req, res, urlObj) {
       for (const t of tables) counts[t] = db.prepare(`SELECT COUNT(*) AS c FROM ${t}`).get().c;
       return sendJson(res, 200, {
         engine_live: 'SQLite (Local Offline-First)',
+        platform: process.platform,
+        is_windows: process.platform === 'win32',
         configured_mode: getSetting('db_engine_mode', 'SQLITE_LOCAL'),
         db_location: getSetting('db_location', './data/newtech_gst.db'),
+        linked_db_file: getSetting('db_linked_file', ''),
+        linked_folder_mode: getSetting('db_linked_mode', ''),
         active_file_bytes: stat.size,
         last_sync_at: getSetting('last_sync_at', ''),
         sync_server_url: getSetting('sync_server_url', ''),
@@ -1631,6 +1646,108 @@ async function handleApi(req, res, urlObj) {
         recent_syncs: db.prepare('SELECT * FROM sync_log ORDER BY id DESC LIMIT 10').all(),
         backups: fs.readdirSync(BACKUP_DIR).filter(f => f.endsWith('.db')).sort().reverse().slice(0, 10)
       });
+    }
+
+    if (p === '/api/db/scan-location' && method === 'POST') {
+      if (!hasPerm(curUser, 'settings')) return sendJson(res, 403, { error: 'Settings permission required.' });
+      const b = await readBody(req);
+      const rawLoc = String(b.location || '').trim();
+      if (!rawLoc) return sendJson(res, 400, { error: 'Enter a drive or folder path first (e.g. D:\\NEWTECH\\Data).' });
+      try {
+        const info = resolveSafeServerFolder(rawLoc, DATA_DIR);
+        const exists = fs.existsSync(info.targetDir);
+        const files = info.canWriteDirect && exists ? scanFolderFiles(info.targetDir) : [];
+        return sendJson(res, 200, {
+          ok: true,
+          mode: info.mode,
+          can_write_direct: info.canWriteDirect,
+          display_path: info.displayPath,
+          folder_exists: exists,
+          base_name: info.baseName,
+          preferred_ext: info.preferredExt,
+          detected_files: files,
+          note: info.mode === 'CLIENT_DRIVE_PATH'
+            ? 'Cloud preview cannot read your Windows drive directly. Click "Browse PC Folder" (in Chrome/Edge on your PC) OR click "Create & Link" to save the location & download the 1-Click MS Access Auto-Setup Kit.'
+            : (files.length ? `Found ${files.length} database file(s) in this folder.` : 'No database found here yet. Click "Create & Link MS Access DB" to create one.')
+        });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    if (p === '/api/db/create-or-link' && method === 'POST') {
+      if (!hasPerm(curUser, 'settings')) return sendJson(res, 403, { error: 'Settings permission required.' });
+      const b = await readBody(req);
+      const rawLoc = String(b.location || getSetting('db_location', './data/newtech_gst.db')).trim();
+      const selectedFile = String(b.selected_file || '').trim();
+      const linkMode = String(b.link_mode || 'MS_ACCESS_BRIDGE').trim();
+      const now = new Date().toISOString();
+      const upsert = db.prepare('INSERT INTO app_settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value');
+
+      try {
+        const info = resolveSafeServerFolder(rawLoc, DATA_DIR);
+        let resultMsg = '';
+        let linkedFile = selectedFile || `${info.baseName}${info.preferredExt}`;
+
+        if (b.client_picked) {
+          // Browser File System Access API already read/wrote the user's PC folder directly
+          upsert.run('db_location', rawLoc);
+          upsert.run('db_linked_file', linkedFile);
+          upsert.run('db_linked_mode', linkMode);
+          upsert.run('db_engine_mode', 'MS_ACCESS_BRIDGE');
+          upsert.run('last_sync_at', now);
+          resultMsg = selectedFile
+            ? `Linked existing database "${linkedFile}" in PC folder "${rawLoc}".`
+            : `Created & linked MS Access kit (${linkedFile}) in PC folder "${rawLoc}".`;
+          db.prepare('INSERT INTO sync_log (direction, entity, record_count, status, message) VALUES (?, ?, ?, ?, ?)').run('LINK', 'PC_FOLDER', 0, 'OK', resultMsg);
+          return sendJson(res, 200, { ok: true, message: resultMsg, linked_file: linkedFile, db_location: rawLoc, mode: 'PC_FOLDER', synced_at: now });
+        }
+
+        // Write kit to Windows local drive (when running on Windows) OR server workspace (on cloud)
+        const meta = writeAccessKitToFolder(info.targetDir, db, DB_PATH, xmlEsc, info.baseName, info.preferredExt);
+        const files = scanFolderFiles(info.targetDir);
+        const savedLoc = info.mode === 'CLIENT_DRIVE_PATH' ? rawLoc : info.displayPath;
+        if (!selectedFile) linkedFile = meta.linked_access_target;
+
+        upsert.run('db_location', savedLoc);
+        upsert.run('db_linked_file', linkedFile);
+        upsert.run('db_linked_mode', info.mode);
+        upsert.run('db_engine_mode', 'MS_ACCESS_BRIDGE');
+        upsert.run('last_sync_at', now);
+
+        resultMsg = info.mode === 'WINDOWS_LOCAL'
+          ? `Ready in ${info.targetDir}! Run Create_Or_Link_MSAccess.bat once in that folder to auto-create/link ${linkedFile} with all live tables.`
+          : info.mode === 'CLIENT_DRIVE_PATH'
+            ? `Target "${savedLoc}" saved & synced! Download the MS Access Auto-Setup Kit into that folder and double-click Create_Or_Link_MSAccess.bat.`
+            : `Workspace created & synced at ${info.displayPath} (${files.length} DB file(s) ready).`;
+
+        db.prepare('INSERT INTO sync_log (direction, entity, record_count, status, message) VALUES (?, ?, ?, ?, ?)').run('LINK', info.mode, files.length, 'OK', resultMsg);
+        return sendJson(res, 200, { ok: true, message: resultMsg, mode: info.mode, db_location: savedLoc, linked_file: linkedFile, detected_files: files, meta, synced_at: now });
+      } catch (e) {
+        return sendJson(res, 400, { error: e.message });
+      }
+    }
+
+    if (p === '/api/db/access-script' && method === 'GET') {
+      if (!hasPerm(curUser, 'settings')) return sendJson(res, 403, { error: 'Settings permission required.' });
+      const kind = String(q.get('kind') || 'vbs').toLowerCase();
+      const baseName = sanitizeBaseName(q.get('name') || getSetting('db_linked_file', 'newtech_gst'));
+      const ext = String(q.get('ext') || '.accdb').toLowerCase() === '.mdb' ? '.mdb' : '.accdb';
+      if (kind === 'bat') {
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="Create_Or_Link_MSAccess.bat"' });
+        return res.end(buildAccessBat());
+      }
+      if (kind === 'sql') {
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="newtech_schema_access.sql"' });
+        return res.end(buildAccessSql());
+      }
+      res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Disposition': 'attachment; filename="Create_Or_Link_MSAccess.vbs"' });
+      return res.end(buildAccessVbs(baseName, ext));
+    }
+
+    if (p === '/api/db/export-access-manifest' && method === 'GET') {
+      if (!hasPerm(curUser, 'settings')) return sendJson(res, 403, { error: 'Settings permission required.' });
+      return sendJson(res, 200, buildAccessManifest(db));
     }
 
     if (p === '/api/db/download' && method === 'GET') {
@@ -1643,40 +1760,13 @@ async function handleApi(req, res, urlObj) {
       return res.end(data);
     }
 
-    // MS Access-Compatible Multi-Sheet XML Workbook (Imports directly into MS Access / Excel)
+    // MS Access-Compatible Multi-Sheet XML Workbook (All 11 ERP Tables — imports into MS Access & Excel)
     if (p === '/api/db/export-access-xml' && method === 'GET') {
       if (!hasPerm(curUser, 'settings')) return sendJson(res, 403, { error: 'Settings permission required.' });
-      const exportTables = [
-        ['Companies', db.prepare('SELECT id,code,name,gstin,pan,city,state_code,owner_whatsapp,fy_from,fy_to FROM company').all()],
-        ['Parties', db.prepare('SELECT id,name,group_id,gstin,pan,state_code,city,mobile,whatsapp_no,broker_id,credit_days,opening_bal,opening_drcr FROM parties').all()],
-        ['Brokers', db.prepare('SELECT * FROM brokers').all()],
-        ['Items', db.prepare('SELECT id,code,name,hsn_code,gst_rate,sale_rate,purchase_rate,opening_qty FROM items').all()],
-        ['Invoices', db.prepare('SELECT id,company_id,doc_type,inv_no,inv_date,supp_bill_no,party_id,broker_id,tot_pcs,tot_qty,tot_weight,taxable_amt,cgst_amt,sgst_amt,igst_amt,net_amt FROM invoices').all()],
-        ['Challans', db.prepare('SELECT id,company_id,ch_type,ch_no,ch_date,party_id,broker_id,station,tot_pcs,tot_qty,tot_weight,est_amt,billed_inv_no FROM challans').all()],
-        ['Vouchers', db.prepare('SELECT id,company_id,v_type,v_no,v_date,pay_mode,bill_party_id,total_amt,adj_amt,diff_amt,cheque_no,chq_bank,narration FROM vouchers').all()],
-        ['TakaProduction', db.prepare('SELECT id,taka_no,prod_date,shift,loom_no,lot_no,item_name,meters,weight,grade,status,challan_no FROM taka_production').all()],
-        ['WorkerProduction', db.prepare('SELECT id,prod_date,shift,worker_name,loom_no,item_name,meters,bmtr,weight,rate,wage_amt FROM worker_production').all()]
-      ];
-      let xml = `<?xml version="1.0"?><?mso-application progid="Excel.Sheet"?>\n<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">\n`;
-      for (const [name, rows] of exportTables) {
-        xml += `<Worksheet ss:Name="${xmlEsc(name)}"><Table>\n`;
-        if (rows.length) {
-          const cols = Object.keys(rows[0]);
-          xml += `<Row>${cols.map(c => `<Cell><Data ss:Type="String">${xmlEsc(c)}</Data></Cell>`).join('')}</Row>\n`;
-          for (const r of rows) {
-            xml += `<Row>${cols.map(c => {
-              const v = r[c];
-              const tp = typeof v === 'number' ? 'Number' : 'String';
-              return `<Cell><Data ss:Type="${tp}">${xmlEsc(v ?? '')}</Data></Cell>`;
-            }).join('')}</Row>\n`;
-          }
-        }
-        xml += `</Table></Worksheet>\n`;
-      }
-      xml += `</Workbook>`;
+      const xml = buildAccessXml(db, xmlEsc);
       res.writeHead(200, {
         'Content-Type': 'application/vnd.ms-excel; charset=utf-8',
-        'Content-Disposition': `attachment; filename="NEWTECH_ACCESS_SYNC_${new Date().toISOString().slice(0, 10)}.xml"`
+        'Content-Disposition': 'attachment; filename="newtech_gst_data.xml"'
       });
       return res.end(xml);
     }

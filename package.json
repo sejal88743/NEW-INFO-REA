@@ -5,8 +5,8 @@
   "main": "server.js",
   "scripts": {
     "dev": "node server.js",
-    "build": "node --check server.js && node --check db.js && node --check scanner.js",
-    "lint": "node --check server.js && node --check db.js && node --check scanner.js",
+    "build": "node --check server.js && node --check db.js && node --check scanner.js && node --check access-bridge.js",
+    "lint": "node --check server.js && node --check db.js && node --check scanner.js && node --check access-bridge.js",
     "start": "node server.js"
   },
   "dependencies": {
