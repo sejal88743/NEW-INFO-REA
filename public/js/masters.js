@@ -1,4 +1,4 @@
-// 1. Party / Ledger Master (GSTIN + State + WhatsApp + Opening)
+// 1. Party / Ledger Master (GSTIN Auto-Fetch + Inline +Broker + Auto-Cap + Add/Edit/Del/Print)
 MDI.register('party_mst', (root, setTitle) => {
   setTitle('Party / Ledger Master (GST)');
   let editId = null;
@@ -6,15 +6,24 @@ MDI.register('party_mst', (root, setTitle) => {
   const render = () => {
     const groups = APP.accountGroups.map(g => `<option value="${g.id}" ${g.id === 27 ? 'selected' : ''}>${Core.esc(g.name)}</option>`).join('');
     const states = APP.states.map(s => `<option value="${s.code}" ${s.code === '24' ? 'selected' : ''}>${s.code} - ${Core.esc(s.name)}</option>`).join('');
-    const brokers = `<option value="">-- Direct --</option>` + APP.brokers.map(b => `<option value="${b.id}">${Core.esc(b.name)}</option>`).join('');
+    const brokerOpts = (selId = '') => `<option value="">-- Direct --</option>` + APP.brokers.map(b => `<option value="${b.id}" ${Number(selId) === b.id ? 'selected' : ''}>${Core.esc(b.name)}</option>`).join('');
 
     root.innerHTML = `
       <div class="vb-frame">
-        <div class="vb-frame-title">Party / Account Details (GST &amp; WhatsApp Ready)</div>
+        <div class="vb-frame-title">
+          <span>Party / Account Details (GSTIN Auto-Fetch, +Broker, Smart Auto-Cap)</span>
+          <span style="font-size:11px;color:#0a246a;">Total Parties: ${APP.parties.length}</span>
+        </div>
         <div class="vb-grid-form">
-          <div class="vb-field"><label>Party / Account Name *</label><input id="pm-name" placeholder="e.g. SHREE RAM TEXTILES" /></div>
+          <div class="vb-field" style="grid-column:span 2;"><label>GSTIN (15-Digit — Auto-Fetch Name, Address, State &amp; PAN)</label>
+            <div class="field-with-add">
+              <input id="pm-gstin" maxlength="15" placeholder="24AAAAA0000A1Z5" style="text-transform:uppercase" data-nocap="1" />
+              <button type="button" class="vb-btn primary" id="pm-fetch-gst">🔍 Fetch GSTIN</button>
+            </div>
+            <div id="pm-gst-msg" style="font-size:10px;margin-top:2px;"></div>
+          </div>
+          <div class="vb-field"><label>Party / Account Name *</label><input id="pm-name" data-cap="1" placeholder="e.g. Shree Ram Textiles" /></div>
           <div class="vb-field"><label>Account Group *</label><select id="pm-group">${groups}</select></div>
-          <div class="vb-field"><label>GSTIN (15-Digit)</label><input id="pm-gstin" maxlength="15" placeholder="24AAAAA0000A1Z5" style="text-transform:uppercase" /></div>
           <div class="vb-field"><label>Registration Type</label>
             <select id="pm-reg">
               <option value="Regular">Regular (B2B)</option>
@@ -25,12 +34,17 @@ MDI.register('party_mst', (root, setTitle) => {
             </select>
           </div>
           <div class="vb-field"><label>State (Place of Supply)</label><select id="pm-state">${states}</select></div>
-          <div class="vb-field"><label>PAN No.</label><input id="pm-pan" maxlength="10" style="text-transform:uppercase" /></div>
-          <div class="vb-field"><label>Mobile No.</label><input id="pm-mobile" maxlength="15" placeholder="10-digit mobile" /></div>
-          <div class="vb-field"><label>WhatsApp No. (Direct PDF)</label><input id="pm-wa" maxlength="15" placeholder="Same as mobile if blank" /></div>
-          <div class="vb-field"><label>Address 1</label><input id="pm-add1" /></div>
-          <div class="vb-field"><label>City</label><input id="pm-city" /></div>
-          <div class="vb-field"><label>Broker</label><select id="pm-broker">${brokers}</select></div>
+          <div class="vb-field"><label>PAN No.</label><input id="pm-pan" maxlength="10" style="text-transform:uppercase" data-nocap="1" /></div>
+          <div class="vb-field"><label>Mobile No.</label><input id="pm-mobile" maxlength="15" placeholder="10-digit mobile" data-nocap="1" /></div>
+          <div class="vb-field"><label>WhatsApp No. (Direct PDF)</label><input id="pm-wa" maxlength="15" placeholder="Same as mobile if blank" data-nocap="1" /></div>
+          <div class="vb-field"><label>Address 1</label><input id="pm-add1" data-cap="1" /></div>
+          <div class="vb-field"><label>City</label><input id="pm-city" data-cap="1" /></div>
+          <div class="vb-field"><label>Broker / Agent</label>
+            <div class="field-with-add">
+              <select id="pm-broker">${brokerOpts()}</select>
+              <button type="button" class="mini-add-btn" id="pm-add-broker" title="Add New Broker">+</button>
+            </div>
+          </div>
           <div class="vb-field"><label>Credit Days / Interest %</label>
             <div style="display:flex;gap:4px;">
               <input id="pm-crdays" type="number" value="0" style="width:50%" title="Credit Days" />
@@ -43,23 +57,24 @@ MDI.register('party_mst', (root, setTitle) => {
               <select id="pm-drcr" style="width:35%"><option value="D">DB</option><option value="C">CR</option></select>
             </div>
           </div>
-          <div class="vb-field"><label>Email</label><input id="pm-email" /></div>
+          <div class="vb-field"><label>Email</label><input id="pm-email" data-nocap="1" /></div>
         </div>
         <div class="vb-actions">
           <button class="vb-btn primary" id="pm-save">💾 Save Party</button>
-          <button class="vb-btn" id="pm-clear">🆕 New / Clear</button>
-          <input id="pm-search" placeholder="Search party / GSTIN / city..." style="margin-left:auto;padding:4px 8px;border:1px inset #888;width:240px;" />
+          <button class="vb-btn" id="pm-clear">🆕 Add / New</button>
+          <button class="vb-btn danger" id="pm-del-cur" style="display:none;">🗑 Delete</button>
+          <button class="vb-btn pdf-btn" id="pm-print">🖨️ Print Directory</button>
+          <input id="pm-search" data-nocap="1" placeholder="Search party / GSTIN / city..." style="margin-left:auto;padding:4px 8px;border:1px inset #888;width:230px;" />
         </div>
       </div>
       <div class="vb-table-wrap" style="max-height:310px;">
         <table class="vb-table" id="pm-table">
-          <thead><tr><th>Name</th><th>Group</th><th>GSTIN</th><th>State</th><th>Reg Type</th><th>Mobile / WA</th><th>City</th><th class="num">Opening</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Name</th><th>Group</th><th>GSTIN</th><th>State</th><th>Broker</th><th>Mobile / WA</th><th>City</th><th class="num">Opening</th><th>Actions</th></tr></thead>
           <tbody></tbody>
         </table>
       </div>
     `;
 
-    // Auto-fill State & PAN from GSTIN
     root.querySelector('#pm-gstin').addEventListener('input', e => {
       const g = e.target.value.toUpperCase().trim();
       if (g.length >= 2 && /^\d{2}/.test(g)) {
@@ -69,16 +84,33 @@ MDI.register('party_mst', (root, setTitle) => {
       if (g.length >= 12) root.querySelector('#pm-pan').value = g.slice(2, 12);
     });
 
+    root.querySelector('#pm-fetch-gst').onclick = async () => {
+      const r = await Core.fetchGstinDetails(root.querySelector('#pm-gstin').value, root.querySelector('#pm-gst-msg'));
+      if (!r) return;
+      if (r.state_code) root.querySelector('#pm-state').value = r.state_code;
+      if (r.pan) root.querySelector('#pm-pan').value = r.pan;
+      if (r.registration_type) root.querySelector('#pm-reg').value = r.registration_type;
+      if (r.trade_name || r.legal_name) root.querySelector('#pm-name').value = r.trade_name || r.legal_name;
+      if (r.address1) root.querySelector('#pm-add1').value = r.address1;
+      if (r.city) root.querySelector('#pm-city').value = r.city;
+    };
+
+    root.querySelector('#pm-add-broker').onclick = () => {
+      Core.quickAddBroker(broker => {
+        root.querySelector('#pm-broker').innerHTML = brokerOpts(broker.id);
+      });
+    };
+
     const fillTable = (filter = '') => {
       const f = filter.toLowerCase();
-      const rows = APP.parties.filter(p => !f || p.name.toLowerCase().includes(f) || (p.gstin || '').toLowerCase().includes(f) || (p.city || '').toLowerCase().includes(f));
+      const rows = APP.parties.filter(p => !f || p.name.toLowerCase().includes(f) || (p.gstin || '').toLowerCase().includes(f) || (p.city || '').toLowerCase().includes(f) || (p.broker_name || '').toLowerCase().includes(f));
       root.querySelector('#pm-table tbody').innerHTML = rows.map(p => `
         <tr>
           <td><b>${Core.esc(p.name)}</b></td>
           <td>${Core.esc(p.group_name)}</td>
           <td>${Core.esc(p.gstin)}</td>
           <td>${Core.esc(p.state_code)}-${Core.esc(p.state_name)}</td>
-          <td>${Core.esc(p.registration_type)}</td>
+          <td>${Core.esc(p.broker_name || 'Direct')}</td>
           <td>${Core.esc(p.whatsapp_no || p.mobile)}</td>
           <td>${Core.esc(p.city)}</td>
           <td class="num">${Core.fmtNum(p.opening_bal)} ${p.opening_drcr}</td>
@@ -111,31 +143,36 @@ MDI.register('party_mst', (root, setTitle) => {
       root.querySelector('#pm-drcr').value = p.opening_drcr || 'D';
       root.querySelector('#pm-email').value = p.email || '';
       root.querySelector('#pm-save').textContent = '💾 Update Party';
+      root.querySelector('#pm-del-cur').style.display = 'inline-block';
     };
 
     window._pmDel = async id => {
-      if (!confirm('Delete this party?')) return;
+      if (!Core.confirmDelete('Delete this party?')) return;
       try {
         await Core.api(`/api/parties/${id}`, { method: 'DELETE' });
         await Core.refreshBootstrap();
-        fillTable(root.querySelector('#pm-search').value);
-      } catch (e) { alert(e.message); }
+        editId = null;
+        render();
+        Core.toast('Party deleted.');
+      } catch (e) { Core.toast(e.message, true); }
     };
 
-    root.querySelector('#pm-clear').onclick = () => {
-      editId = null;
-      render();
-    };
-
+    root.querySelector('#pm-del-cur').onclick = () => { if (editId) window._pmDel(editId); };
+    root.querySelector('#pm-clear').onclick = () => { editId = null; render(); };
     root.querySelector('#pm-search').oninput = e => fillTable(e.target.value);
+    root.querySelector('#pm-print').onclick = () => {
+      Core.showPrintHtml('Party Directory', `<div class="print-sheet landscape-wide"><h2 style="text-align:center;">PARTY / ACCOUNT DIRECTORY</h2>
+        <table class="print-table"><thead><tr><th>Name</th><th>Group</th><th>GSTIN</th><th>State</th><th>Broker</th><th>Mobile/WA</th><th>City</th><th class="num">Opening</th></tr></thead>
+        <tbody>${APP.parties.map(p => `<tr><td>${Core.esc(p.name)}</td><td>${Core.esc(p.group_name)}</td><td>${Core.esc(p.gstin)}</td><td>${Core.esc(p.state_code)}</td><td>${Core.esc(p.broker_name || 'Direct')}</td><td>${Core.esc(p.whatsapp_no || p.mobile)}</td><td>${Core.esc(p.city)}</td><td class="num">${Core.fmtNum(p.opening_bal)} ${p.opening_drcr}</td></tr>`).join('')}</tbody></table></div>`);
+    };
 
     root.querySelector('#pm-save').onclick = async () => {
       const gstin = root.querySelector('#pm-gstin').value.trim().toUpperCase();
       if (gstin && !Core.validateGSTIN(gstin)) {
-        return alert('Invalid 15-digit GSTIN format! Example: 24AAACN1234A1Z5');
+        return Core.toast('Invalid 15-digit GSTIN format! Example: 24AAACN1234A1Z5', true);
       }
       const payload = {
-        name: root.querySelector('#pm-name').value.trim(),
+        name: Core.smartFormat(root.querySelector('#pm-name').value),
         group_id: Number(root.querySelector('#pm-group').value),
         gstin,
         registration_type: root.querySelector('#pm-reg').value,
@@ -143,8 +180,8 @@ MDI.register('party_mst', (root, setTitle) => {
         pan: root.querySelector('#pm-pan').value.trim().toUpperCase(),
         mobile: root.querySelector('#pm-mobile').value.trim(),
         whatsapp_no: root.querySelector('#pm-wa').value.trim(),
-        address1: root.querySelector('#pm-add1').value.trim(),
-        city: root.querySelector('#pm-city').value.trim(),
+        address1: Core.smartFormat(root.querySelector('#pm-add1').value),
+        city: Core.smartFormat(root.querySelector('#pm-city').value),
         broker_id: root.querySelector('#pm-broker').value || null,
         credit_days: Number(root.querySelector('#pm-crdays').value || 0),
         interest_pct: Number(root.querySelector('#pm-int').value || 0),
@@ -152,14 +189,15 @@ MDI.register('party_mst', (root, setTitle) => {
         opening_drcr: root.querySelector('#pm-drcr').value,
         email: root.querySelector('#pm-email').value.trim()
       };
-      if (!payload.name) return alert('Party Name is required!');
+      if (!payload.name) return Core.toast('Party Name is required!', true);
       try {
         if (editId) await Core.api(`/api/parties/${editId}`, { method: 'PUT', body: payload });
         else await Core.api('/api/parties', { method: 'POST', body: payload });
         await Core.refreshBootstrap();
+        Core.toast(editId ? 'Party updated!' : 'Party saved!');
         editId = null;
         render();
-      } catch (e) { alert('Save failed: ' + e.message); }
+      } catch (e) { Core.toast('Save failed: ' + e.message, true); }
     };
 
     fillTable();
@@ -168,7 +206,7 @@ MDI.register('party_mst', (root, setTitle) => {
   render();
 });
 
-// 2. Item / HSN Master
+// 2. Item / HSN Master (Auto-Cap + Add/Edit/Del/Print)
 MDI.register('item_mst', (root, setTitle) => {
   setTitle('Item / HSN Master (GST)');
   let editId = null;
@@ -183,9 +221,9 @@ MDI.register('item_mst', (root, setTitle) => {
       <div class="vb-frame">
         <div class="vb-frame-title">Item / Product &amp; HSN/SAC Details</div>
         <div class="vb-grid-form">
-          <div class="vb-field"><label>Item Code *</label><input id="im-code" placeholder="e.g. GREY-60" /></div>
-          <div class="vb-field"><label>Item Name *</label><input id="im-name" placeholder="e.g. 60x60 Grey Cotton" /></div>
-          <div class="vb-field"><label>HSN / SAC Code *</label><input id="im-hsn" maxlength="8" placeholder="e.g. 5208" /></div>
+          <div class="vb-field"><label>Item Code *</label><input id="im-code" placeholder="e.g. GREY-60" style="text-transform:uppercase" data-nocap="1" /></div>
+          <div class="vb-field"><label>Item Name *</label><input id="im-name" data-cap="1" placeholder="e.g. 60x60 Grey Cotton" /></div>
+          <div class="vb-field"><label>HSN / SAC Code *</label><input id="im-hsn" maxlength="8" placeholder="e.g. 5208" data-nocap="1" /></div>
           <div class="vb-field"><label>GST Rate % *</label><select id="im-gst">${slabs}</select></div>
           <div class="vb-field"><label>Unit</label><select id="im-unit">${units}</select></div>
           <div class="vb-field"><label>Category</label><select id="im-cat">${cats}</select></div>
@@ -196,8 +234,10 @@ MDI.register('item_mst', (root, setTitle) => {
         </div>
         <div class="vb-actions">
           <button class="vb-btn primary" id="im-save">💾 Save Item</button>
-          <button class="vb-btn" id="im-clear">🆕 New / Clear</button>
-          <input id="im-search" placeholder="Search item / HSN..." style="margin-left:auto;padding:4px 8px;border:1px inset #888;width:220px;" />
+          <button class="vb-btn" id="im-clear">🆕 Add / New</button>
+          <button class="vb-btn danger" id="im-del-cur" style="display:none;">🗑 Delete</button>
+          <button class="vb-btn pdf-btn" id="im-print">🖨️ Print Catalog</button>
+          <input id="im-search" data-nocap="1" placeholder="Search item / HSN..." style="margin-left:auto;padding:4px 8px;border:1px inset #888;width:220px;" />
         </div>
       </div>
       <div class="vb-table-wrap" style="max-height:330px;">
@@ -245,24 +285,33 @@ MDI.register('item_mst', (root, setTitle) => {
       root.querySelector('#im-op').value = i.opening_qty;
       root.querySelector('#im-re').value = i.reorder_level;
       root.querySelector('#im-save').textContent = '💾 Update Item';
+      root.querySelector('#im-del-cur').style.display = 'inline-block';
     };
 
     window._imDel = async id => {
-      if (!confirm('Delete item?')) return;
+      if (!Core.confirmDelete('Delete item?')) return;
       try {
         await Core.api(`/api/items/${id}`, { method: 'DELETE' });
         await Core.refreshBootstrap();
-        fill(root.querySelector('#im-search').value);
-      } catch (e) { alert(e.message); }
+        editId = null;
+        render();
+        Core.toast('Item deleted.');
+      } catch (e) { Core.toast(e.message, true); }
     };
 
+    root.querySelector('#im-del-cur').onclick = () => { if (editId) window._imDel(editId); };
     root.querySelector('#im-clear').onclick = () => { editId = null; render(); };
     root.querySelector('#im-search').oninput = e => fill(e.target.value);
+    root.querySelector('#im-print').onclick = () => {
+      Core.showPrintHtml('Item HSN Catalog', `<div class="print-sheet"><h2 style="text-align:center;">ITEM &amp; HSN MASTER CATALOG</h2>
+        <table class="print-table"><thead><tr><th>Code</th><th>Item Name</th><th>HSN</th><th class="num">GST %</th><th>Unit</th><th class="num">Sale Rate</th><th class="num">Pur Rate</th></tr></thead>
+        <tbody>${APP.items.map(i => `<tr><td>${Core.esc(i.code)}</td><td>${Core.esc(i.name)}</td><td>${Core.esc(i.hsn_code)}</td><td class="num">${i.gst_rate}%</td><td>${Core.esc(i.unit_name)}</td><td class="num">${Core.fmtNum(i.sale_rate)}</td><td class="num">${Core.fmtNum(i.purchase_rate)}</td></tr>`).join('')}</tbody></table></div>`);
+    };
 
     root.querySelector('#im-save').onclick = async () => {
       const payload = {
-        code: root.querySelector('#im-code').value.trim(),
-        name: root.querySelector('#im-name').value.trim(),
+        code: root.querySelector('#im-code').value.trim().toUpperCase(),
+        name: Core.smartFormat(root.querySelector('#im-name').value),
         hsn_code: root.querySelector('#im-hsn').value.trim(),
         gst_rate: Number(root.querySelector('#im-gst').value),
         unit_id: Number(root.querySelector('#im-unit').value),
@@ -272,24 +321,26 @@ MDI.register('item_mst', (root, setTitle) => {
         opening_qty: Number(root.querySelector('#im-op').value || 0),
         reorder_level: Number(root.querySelector('#im-re').value || 0)
       };
-      if (!payload.code || !payload.name) return alert('Code and Name are required!');
+      if (!payload.code || !payload.name) return Core.toast('Code and Name are required!', true);
       try {
         if (editId) await Core.api(`/api/items/${editId}`, { method: 'PUT', body: payload });
         else await Core.api('/api/items', { method: 'POST', body: payload });
         await Core.refreshBootstrap();
+        Core.toast(editId ? 'Item updated!' : 'Item saved!');
         editId = null;
         render();
-      } catch (e) { alert(e.message); }
+      } catch (e) { Core.toast(e.message, true); }
     };
     fill();
   };
   render();
 });
 
-// 3. Simple Masters (Brokers, Khatas, Karigars, Banks, Transports)
+// 3. Simple Masters (Brokers, Khatas, Karigars, Banks, Transports) — Full Add / Edit / Delete / Print
 MDI.register('simple_mst', (root, setTitle, params) => {
   const kind = params.kind;
   setTitle(params.title || 'Master');
+  let editId = null;
 
   const configs = {
     brokers: { fields: [['name','Broker Name *'],['phone','Phone'],['commission_pct','Comm %','number'],['address','Address'],['remark','Remark']], cols: ['name','phone','commission_pct','address'] },
@@ -302,39 +353,68 @@ MDI.register('simple_mst', (root, setTitle, params) => {
 
   const load = async () => {
     const rows = await Core.api(`/api/${kind}`);
+    const cur = rows.find(r => r.id === editId) || {};
     root.innerHTML = `
       <div class="vb-frame">
-        <div class="vb-frame-title">${Core.esc(params.title)}</div>
+        <div class="vb-frame-title">${Core.esc(params.title)} ${editId ? `— Editing #${editId}` : ''}</div>
         <div class="vb-grid-form">
-          ${cfg.fields.map(([f, lbl, tp]) => `<div class="vb-field"><label>${lbl}</label><input id="sm-${f}" type="${tp || 'text'}" /></div>`).join('')}
+          ${cfg.fields.map(([f, lbl, tp]) => `<div class="vb-field"><label>${lbl}</label><input id="sm-${f}" type="${tp || 'text'}" value="${Core.esc(editId ? (cur[f] ?? '') : '')}" ${f === 'ifsc' ? 'style="text-transform:uppercase" data-nocap="1"' : ''} ${/(name|address|branch|city|contact)/.test(f) ? 'data-cap="1"' : 'data-nocap="1"'} /></div>`).join('')}
         </div>
-        <div class="vb-actions"><button class="vb-btn primary" id="sm-save">💾 Save</button></div>
+        <div class="vb-actions">
+          <button class="vb-btn primary" id="sm-save">💾 ${editId ? 'Update' : 'Save'}</button>
+          <button class="vb-btn" id="sm-new">🆕 Add / New</button>
+          ${editId ? `<button class="vb-btn danger" id="sm-del-cur">🗑 Delete</button>` : ''}
+          <button class="vb-btn pdf-btn" id="sm-print">🖨️ Print List</button>
+        </div>
       </div>
       <div class="vb-table-wrap">
         <table class="vb-table">
-          <thead><tr>${cfg.cols.map(c => `<th>${c.toUpperCase()}</th>`).join('')}<th>Del</th></tr></thead>
-          <tbody>${rows.map(r => `<tr>${cfg.cols.map(c => `<td>${Core.esc(r[c])}</td>`).join('')}<td><button class="vb-btn danger" onclick="window._smDel('${kind}',${r.id})">Del</button></td></tr>`).join('')}</tbody>
+          <thead><tr>${cfg.cols.map(c => `<th>${c.toUpperCase()}</th>`).join('')}<th>Actions</th></tr></thead>
+          <tbody>${rows.map(r => `<tr style="${r.id === editId ? 'background:#fff9c4;' : ''}">${cfg.cols.map(c => `<td>${Core.esc(r[c])}</td>`).join('')}<td>
+            <button class="vb-btn" onclick="window._smEdit('${kind}',${r.id})">Edit</button>
+            <button class="vb-btn danger" onclick="window._smDel('${kind}',${r.id})">Del</button>
+          </td></tr>`).join('')}</tbody>
         </table>
       </div>
     `;
+    root.querySelector('#sm-new').onclick = () => { editId = null; load(); };
+    if (root.querySelector('#sm-del-cur')) root.querySelector('#sm-del-cur').onclick = () => window._smDel(kind, editId);
+    root.querySelector('#sm-print').onclick = () => {
+      Core.showPrintHtml(params.title || kind, `<div class="print-sheet"><h2 style="text-align:center;">${Core.esc((params.title || kind).toUpperCase())}</h2>
+        <table class="print-table"><thead><tr>${cfg.cols.map(c => `<th>${c.toUpperCase()}</th>`).join('')}</tr></thead>
+        <tbody>${rows.map(r => `<tr>${cfg.cols.map(c => `<td>${Core.esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+    };
     root.querySelector('#sm-save').onclick = async () => {
       const body = {};
       cfg.fields.forEach(([f, _, tp]) => {
         const val = root.querySelector(`#sm-${f}`).value;
-        body[f] = tp === 'number' ? Number(val || 0) : val.trim();
+        if (tp === 'number') body[f] = Number(val || 0);
+        else if (f === 'ifsc') body[f] = val.trim().toUpperCase();
+        else if (/(name|address|branch|city|contact)/.test(f)) body[f] = Core.smartFormat(val);
+        else body[f] = val.trim();
       });
-      if (!body.name) return alert('Name is required!');
-      await Core.api(`/api/${kind}`, { method: 'POST', body });
-      await Core.refreshBootstrap();
-      load();
+      if (!body.name) return Core.toast('Name is required!', true);
+      try {
+        if (editId) await Core.api(`/api/${kind}/${editId}`, { method: 'PUT', body });
+        else await Core.api(`/api/${kind}`, { method: 'POST', body });
+        await Core.refreshBootstrap();
+        Core.toast(editId ? 'Updated!' : 'Saved!');
+        editId = null;
+        load();
+      } catch (e) { Core.toast(e.message, true); }
     };
   };
 
+  window._smEdit = (k, id) => { if (k !== kind) return; editId = id; load(); };
   window._smDel = async (k, id) => {
-    if (!confirm('Delete?')) return;
-    await Core.api(`/api/${k}/${id}`, { method: 'DELETE' });
-    await Core.refreshBootstrap();
-    load();
+    if (!Core.confirmDelete('Delete this record?')) return;
+    try {
+      await Core.api(`/api/${k}/${id}`, { method: 'DELETE' });
+      await Core.refreshBootstrap();
+      if (editId === id) editId = null;
+      Core.toast('Deleted.');
+      load();
+    } catch (e) { Core.toast(e.message, true); }
   };
   load();
 });

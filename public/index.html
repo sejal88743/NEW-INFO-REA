@@ -3,121 +3,193 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NEWTECH GST ERP - Classic MDI</title>
+  <title>NEWTECH GST ERP - Multi-Company Textile ERP</title>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body data-skin="metallic">
-  <!-- Classic VB6 MDI Menu Bar (Matching USER\MENU.TXT / mdiLoom) -->
+  <!-- Classic VB6 / Equal ERP MDI Menu Bar -->
   <header id="mdi-menubar" class="no-print">
-    <div class="menu-item">Master
+    <div class="menu-item" data-menu="transaction">Transaction
       <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('party_mst')">Party Master</div>
+        <div class="dd-item" data-sub="production" onclick="MDI.open('taka_prod')">🧵 Taka No-Wise Production (Shared) <span class="sc">Alt+T</span></div>
+        <div class="dd-item" data-sub="production" onclick="MDI.open('worker_prod')">👷 Worker Shift-Wise Production (Shared) <span class="sc">Alt+W</span></div>
+        <div class="dd-item" data-sub="production" onclick="MDI.open('beam_entry')">Beam Entry &amp; Shortage</div>
+        <div class="dd-item" data-sub="production" onclick="MDI.open('patia_entry')">Patia Entry</div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" data-sub="sales" onclick="MDI.open('challan', {ch_type:'SAL'})">🚚 Sales Challan (Takawise) <span class="sc">Alt+C</span></div>
+        <div class="dd-item" data-sub="sales" onclick="MDI.open('invoice', {doc_type:'SAL'})">🧾 Sales Bill (GST) <span class="sc">Alt+S</span></div>
+        <div class="dd-item" data-sub="sales" onclick="MDI.open('invoice', {doc_type:'RETSAL'})">↩ Sales Return (Credit Note)</div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" data-sub="purchase" onclick="MDI.open('challan', {ch_type:'PUR'})">📥 Purchase Challan (Inward)</div>
+        <div class="dd-item" data-sub="purchase" onclick="MDI.open('invoice', {doc_type:'PUR'})">🛒 Purchase Bill (GST) <span class="sc">Alt+P</span></div>
+        <div class="dd-item" data-sub="purchase" onclick="MDI.open('invoice', {doc_type:'RETPUR'})">↪ Purchase Return (Debit Note)</div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" data-sub="accounts" onclick="MDI.open('voucher', {v_type:'BNKRCT'})">🏦 Receipt Entry : Bank <span class="sc">Alt+R</span></div>
+        <div class="dd-item" data-sub="accounts" onclick="MDI.open('voucher', {v_type:'CASRCT'})">💵 Receipt Entry : Cash</div>
+        <div class="dd-item" data-sub="accounts" onclick="MDI.open('voucher', {v_type:'BNKPMT'})">💳 Payment Entry : Bank <span class="sc">Alt+Y</span></div>
+        <div class="dd-item" data-sub="accounts" onclick="MDI.open('voucher', {v_type:'CASPMT'})">💸 Payment Entry : Cash</div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" data-sub="accounts" onclick="MDI.open('voucher', {v_type:'JOURNL'})">Journal Entry (JV)</div>
+        <div class="dd-item" data-sub="accounts" onclick="MDI.open('voucher', {v_type:'DBNOTE'})">Debit Note (Voucher)</div>
+        <div class="dd-item" data-sub="accounts" onclick="MDI.open('voucher', {v_type:'CRNOTE'})">Credit Note (Voucher)</div>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="masters">Master
+      <div class="dropdown">
+        <div class="dd-item" onclick="MDI.open('party_mst')">Party / Account Master</div>
         <div class="dd-item" onclick="MDI.open('item_mst')">Item Master (HSN / GST)</div>
         <div class="dd-sep"></div>
+        <div class="dd-item" onclick="MDI.open('simple_mst', {kind:'brokers', title:'Broker / Agent Master'})">Broker / Agent Master</div>
+        <div class="dd-item" onclick="MDI.open('simple_mst', {kind:'karigars', title:'Worker / Karigar Master'})">Worker / Karigar Master</div>
         <div class="dd-item" onclick="MDI.open('simple_mst', {kind:'khatas', title:'Khata Master'})">Khata Master</div>
-        <div class="dd-item" onclick="MDI.open('simple_mst', {kind:'brokers', title:'Broker Master'})">Broker Master</div>
-        <div class="dd-item" onclick="MDI.open('simple_mst', {kind:'karigars', title:'Karigar Master'})">Karigar Master</div>
         <div class="dd-item" onclick="MDI.open('simple_mst', {kind:'transports', title:'Transporter Master'})">Transporter Master</div>
         <div class="dd-item" onclick="MDI.open('simple_mst', {kind:'banks', title:'Cheque Bank Master'})">Cheque Bank Master</div>
       </div>
     </div>
-    <div class="menu-item">Purchase
+    <div class="menu-item" data-menu="reports">Report
       <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('invoice', {doc_type:'PUR'})">Purchase Bill / Inward Entry</div>
-        <div class="dd-item" onclick="MDI.open('invoice', {doc_type:'RETPUR'})">Purchase Return (Debit Note)</div>
+        <div class="dd-item" onclick="MDI.open('register', {doc_type:'SAL'})">Sales Bill Report</div>
+        <div class="dd-item" onclick="MDI.open('challan_report', {ch_type:'SAL'})">Sales Challan Report</div>
+        <div class="dd-item" onclick="MDI.open('register', {doc_type:'PUR'})">Purchase Bill Report</div>
+        <div class="dd-item" onclick="MDI.open('challan_report', {ch_type:'PUR'})">Purchase Challan Report</div>
         <div class="dd-sep"></div>
-        <div class="dd-item" onclick="MDI.open('register', {doc_type:'PUR'})">Purchase Book Register</div>
-      </div>
-    </div>
-    <div class="menu-item">Sales
-      <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('invoice', {doc_type:'SAL'})">Sales Bill / Outward Entry</div>
-        <div class="dd-item" onclick="MDI.open('invoice', {doc_type:'RETSAL'})">Sales / Outward Return (Credit Note)</div>
+        <div class="dd-item" onclick="MDI.open('rcpt_pmt_report', {kind:'RECEIPT'})">Receipt Report (Multi-Format)</div>
+        <div class="dd-item" onclick="MDI.open('rcpt_pmt_report', {kind:'PAYMENT'})">Payment Report (Multi-Format)</div>
+        <div class="dd-item" onclick="MDI.open('outstanding')">Sales / Pur Outstanding &amp; Interest <span class="sc">Alt+O</span></div>
         <div class="dd-sep"></div>
-        <div class="dd-item" onclick="MDI.open('challan')">Delivery Challan</div>
-        <div class="dd-item" onclick="MDI.open('register', {doc_type:'SAL'})">Sales Book Register</div>
-      </div>
-    </div>
-    <div class="menu-item">Bank / Cash / JV
-      <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('voucher', {v_type:'BNKRCT'})">Bank Receipts (Debit)</div>
-        <div class="dd-item" onclick="MDI.open('voucher', {v_type:'BNKPMT'})">Bank Payment (Credit)</div>
+        <div class="dd-item" onclick="MDI.open('prod_report', {kind:'taka'})">Production Report (Taka-Wise)</div>
+        <div class="dd-item" onclick="MDI.open('prod_report', {kind:'worker'})">Production Report (Worker Shift-Wise)</div>
+        <div class="dd-item" onclick="MDI.open('stock_status')">Stock Report &amp; Shared Taka Pool</div>
         <div class="dd-sep"></div>
-        <div class="dd-item" onclick="MDI.open('voucher', {v_type:'CASRCT'})">Cash Receipts (Debit)</div>
-        <div class="dd-item" onclick="MDI.open('voucher', {v_type:'CASPMT'})">Cash Payments (Credit)</div>
-        <div class="dd-sep"></div>
-        <div class="dd-item" onclick="MDI.open('voucher', {v_type:'JOURNL'})">Journal Entry (JV)</div>
-        <div class="dd-item" onclick="MDI.open('voucher', {v_type:'DBNOTE'})">Debit Note</div>
-        <div class="dd-item" onclick="MDI.open('voucher', {v_type:'CRNOTE'})">Credit Note</div>
-      </div>
-    </div>
-    <div class="menu-item">Textile / Stock
-      <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('beam_entry')">Beam Entry &amp; Shortage</div>
-        <div class="dd-item" onclick="MDI.open('patia_entry')">Patia Entry</div>
-        <div class="dd-sep"></div>
-        <div class="dd-item" onclick="MDI.open('stock_status')">Stock Report &amp; Valuation</div>
-      </div>
-    </div>
-    <div class="menu-item">Ledger / Reports
-      <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('party_ledger')">Ledger (Party Statement)</div>
-        <div class="dd-item" onclick="MDI.open('outstanding')">Outstanding &amp; Interest</div>
-        <div class="dd-item" onclick="MDI.open('daybook')">Daily Summary / Daybook</div>
-        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="MDI.open('party_ledger')">Account Ledger (Statement) <span class="sc">Alt+L</span></div>
+        <div class="dd-item" onclick="MDI.open('daybook')">Daybook / Daily Summary</div>
         <div class="dd-item" onclick="MDI.open('trial_balance')">Trial Balance</div>
         <div class="dd-item" onclick="MDI.open('profit_loss')">Trading &amp; Profit Loss Account</div>
         <div class="dd-item" onclick="MDI.open('balance_sheet')">Balance Sheet</div>
       </div>
     </div>
-    <div class="menu-item">GST Reports
+    <div class="menu-item" data-menu="gst">GST Report
       <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'gstr1'})">GSTR-1 (Sales B2B / B2C)</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'gstr1'})">GSTR-1 (Sales B2B / B2C) <span class="sc">Alt+G</span></div>
         <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'gstr2'})">GSTR-2 (Purchase ITC)</div>
-        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'gstr3b'})">GSTR-3B Summary</div>
-        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'hsn'})">HSN-Wise GST Summary</div>
-      </div>
-    </div>
-    <div class="menu-item">Utility / Settings
-      <div class="dropdown">
-        <div class="dd-item" onclick="MDI.open('settings')">Settings (Customize App &amp; GST)</div>
-        <div class="dd-item" onclick="MDI.open('company')">Company &amp; Bank Setup</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'gstr3b'})">GSTR-3B Monthly Summary</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'gstr9'})">GSTR-9 Annual Summary</div>
         <div class="dd-sep"></div>
-        <div class="dd-item" onclick="Core.backupDb()">Back UP Database</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'hsn'})">HSN-Wise GST Summary</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'ratewise'})">GST Rate-Wise Summary</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'partywise'})">GST Party-Wise Summary</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'cdnr'})">Credit / Debit Notes (CDNR)</div>
+        <div class="dd-item" onclick="MDI.open('gst_reports', {kind:'eway'})">E-Way / E-Invoice Export</div>
       </div>
     </div>
-    <div class="menubar-right">
-      <span id="hdr-company-badge">NEWTECH TEXTILES | GSTIN: ...</span>
+    <div class="menu-item" data-menu="windows">Window
+      <div class="dropdown">
+        <div class="dd-item" onclick="MDI.cascade()">🗗 Cascade Windows</div>
+        <div class="dd-item" onclick="MDI.tileHorizontal()">◫ Tile Side-by-Side (2-Col)</div>
+        <div class="dd-item" onclick="MDI.tileGrid()">▦ Tile Grid (All Open)</div>
+        <div class="dd-item" onclick="MDI.maxActive()">🗖 Maximize Active</div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="MDI.closeAll()">✖ Close All Windows</div>
+      </div>
+    </div>
+    <div class="menu-item" data-menu="utility">Utility
+      <div class="dropdown">
+        <div class="dd-item" onclick="Core.openCompanySwitcher()">🏢 Company Change / Select <span class="sc">F9</span></div>
+        <div class="dd-item" onclick="MDI.open('company')">Company Setup &amp; Multi-Company</div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" id="dd-user-rights" onclick="MDI.open('user_rights')">🔐 Users &amp; Rights (Admin)</div>
+        <div class="dd-item" onclick="Core.openChangePassword()">🔑 Change My Password</div>
+        <div class="dd-item" onclick="Core.logout()">🚪 Logout / Switch User</div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="Scanner.open()">📷 AI Image Scan Entry <span class="sc">F8</span></div>
+        <div class="dd-item" onclick="MDI.open('settings')">⚙️ Settings (Database, AI, Menus, GST)</div>
+        <div class="dd-item" onclick="Core.syncNow()">🔄 Sync Database Now</div>
+        <div class="dd-item" onclick="Core.openShortcutsHelp()">⌨️ Keyboard Shortcuts Help <span class="sc">Alt+K</span></div>
+        <div class="dd-sep"></div>
+        <div class="dd-item" onclick="Core.backupDb()">💾 Backup Database</div>
+      </div>
+    </div>
+    <div class="menubar-right" style="gap:5px;">
+      <button class="comp-switch-pill" id="hdr-user-pill" onclick="Core.openChangePassword()" title="Logged-in User">👤 Login</button>
+      <button class="comp-switch-pill" style="background:#b71c1c;" onclick="Core.logout()" title="Logout">Logout</button>
+      <button class="comp-switch-pill" onclick="Core.openCompanySwitcher()" title="Switch Active Company (F9)">
+        🏢 <span id="hdr-company-badge">NEWTECH TEXTILES</span> ▾
+      </button>
     </div>
   </header>
 
   <!-- Classic Quick Icon Toolbar -->
   <div id="mdi-toolbar" class="no-print">
+    <button class="tb-btn scan-tb-btn" onclick="Scanner.open()" title="Scan Image to Auto-Fill Entry (F8)"><span>📷</span><b>SCAN (F8)</b></button>
+    <div class="tb-sep"></div>
+    <button class="tb-btn" onclick="Core.openCompanySwitcher()" title="Company Change (F9)"><span>🏢</span>Company</button>
     <button class="tb-btn" onclick="MDI.open('party_mst')"><span>👤</span>Party</button>
-    <button class="tb-btn" onclick="MDI.open('item_mst')"><span>📦</span>Item/HSN</button>
+    <button class="tb-btn" onclick="MDI.open('item_mst')"><span>📦</span>Item</button>
     <div class="tb-sep"></div>
-    <button class="tb-btn" onclick="MDI.open('challan')"><span>🚚</span>Challan</button>
-    <button class="tb-btn" onclick="MDI.open('invoice', {doc_type:'SAL'})"><span>🧾</span>Sales Bill</button>
-    <button class="tb-btn" onclick="MDI.open('invoice', {doc_type:'PUR'})"><span>🛒</span>Purchase Bill</button>
+    <button class="tb-btn" onclick="MDI.open('taka_prod')" title="Alt+T"><span>🧵</span>Taka Prod</button>
+    <button class="tb-btn" onclick="MDI.open('worker_prod')" title="Alt+W"><span>👷</span>Worker Shift</button>
     <div class="tb-sep"></div>
-    <button class="tb-btn" onclick="MDI.open('voucher', {v_type:'BNKRCT'})"><span>🏦</span>Bank Rct</button>
-    <button class="tb-btn" onclick="MDI.open('voucher', {v_type:'CASRCT'})"><span>💵</span>Cash Rct</button>
-    <button class="tb-btn" onclick="MDI.open('party_ledger')"><span>📒</span>Ledger</button>
-    <button class="tb-btn" onclick="MDI.open('outstanding')"><span>⏰</span>Outstanding</button>
+    <button class="tb-btn" onclick="MDI.open('challan', {ch_type:'SAL'})" title="Alt+C"><span>🚚</span>S.Challan</button>
+    <button class="tb-btn" onclick="MDI.open('invoice', {doc_type:'SAL'})" title="Alt+S"><span>🧾</span>S.Bill</button>
+    <button class="tb-btn" onclick="MDI.open('challan', {ch_type:'PUR'})"><span>📥</span>P.Challan</button>
+    <button class="tb-btn" onclick="MDI.open('invoice', {doc_type:'PUR'})" title="Alt+P"><span>🛒</span>P.Bill</button>
     <div class="tb-sep"></div>
-    <button class="tb-btn" onclick="MDI.open('daybook')"><span>📅</span>Daybook</button>
-    <button class="tb-btn" onclick="MDI.open('stock_status')"><span>📊</span>Stock</button>
-    <button class="tb-btn" onclick="MDI.open('gst_reports', {kind:'gstr1'})"><span>🏛️</span>GST</button>
+    <button class="tb-btn" onclick="MDI.open('voucher', {v_type:'BNKRCT'})" title="Alt+R"><span>🏦</span>Bank Rct</button>
+    <button class="tb-btn" onclick="MDI.open('voucher', {v_type:'BNKPMT'})" title="Alt+Y"><span>💳</span>Bank Pay</button>
+    <button class="tb-btn" onclick="MDI.open('party_ledger')" title="Alt+L"><span>📒</span>Ledger</button>
+    <button class="tb-btn" onclick="MDI.open('outstanding')" title="Alt+O"><span>⏰</span>O/S</button>
     <div class="tb-sep"></div>
+    <button class="tb-btn" onclick="MDI.open('gst_reports', {kind:'gstr1'})" title="Alt+G"><span>🏛️</span>GST</button>
     <button class="tb-btn" onclick="MDI.open('settings')"><span>⚙️</span>Settings</button>
+    <button class="tb-btn" onclick="Core.openShortcutsHelp()" title="Alt+K"><span>⌨️</span>Keys</button>
   </div>
 
-  <!-- MDI Child Window Workspace -->
+  <!-- MDI Child Window Workspace (with live Equal ERP Dashboard behind windows) -->
   <main id="mdi-desktop" class="no-print">
-    <div id="mdi-watermark">
-      <div class="wm-title" id="wm-company">NEWTECH GST ERP</div>
-      <div class="wm-sub">Classic MDI Accounting, Textile &amp; Latest GST System</div>
-      <div class="wm-hint">Shortcuts: F2=New | Ctrl+S=Save | F4=Find/Show | F5=PDF | F6=WhatsApp | Enter=Next Field | Esc=Close</div>
+    <div id="erp-dashboard">
+      <div class="dash-left">
+        <div class="dash-box">
+          <div class="dash-box-hdr">
+            <span>Dashboard — <span id="dash-comp-name">Company</span></span>
+            <button class="vb-btn" style="padding:1px 8px;font-size:11px;" onclick="Core.loadDashboard()">Refresh</button>
+          </div>
+          <table class="vb-table" id="dash-tbl">
+            <thead><tr><th>Description</th><th class="num">Bills</th><th class="num">Pcs</th><th class="num">Meters</th><th class="num">Weight</th><th class="num">Amount (Rs.)</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="dash-box">
+          <div class="dash-box-hdr"><span>Monthly Sales Chart</span><span id="dash-shared-badge" class="badge badge-green">Shared Taka Stock: 0 pcs</span></div>
+          <div id="dash-chart" class="dash-chart"></div>
+        </div>
+        <div class="dash-company-info">
+          <b id="dash-gstin-line">GSTIN: -</b><br>
+          <span id="dash-fy-line">F.Y.: 2026-27</span> | <span id="dash-owner-line">Owner WA: Not Set</span>
+        </div>
+      </div>
+      <div class="dash-right">
+        <div class="dash-fav-box">
+          <div class="dash-fav-hdr">Favourite Modules</div>
+          <div class="dash-fav-item" onclick="Scanner.open()">📷 AI Scan Entry (F8)</div>
+          <div class="dash-fav-item" onclick="MDI.open('taka_prod')">🧵 Taka-Wise Production (Shared)</div>
+          <div class="dash-fav-item" onclick="MDI.open('worker_prod')">👷 Worker Shift Production (Shared)</div>
+          <div class="dash-fav-item" onclick="MDI.open('challan', {ch_type:'SAL'})">🚚 Sales Challan (Takawise)</div>
+          <div class="dash-fav-item" onclick="MDI.open('invoice', {doc_type:'SAL'})">🧾 Sales Bill (GST)</div>
+          <div class="dash-fav-item" onclick="MDI.open('challan', {ch_type:'PUR'})">📥 Purchase Challan</div>
+          <div class="dash-fav-item" onclick="MDI.open('invoice', {doc_type:'PUR'})">🛒 Purchase Bill (GST)</div>
+          <div class="dash-fav-item" onclick="MDI.open('voucher', {v_type:'BNKRCT'})">🏦 Receipt Entry : Bank / Cash</div>
+          <div class="dash-fav-item" onclick="MDI.open('voucher', {v_type:'BNKPMT'})">💳 Payment Entry : Bank / Cash</div>
+        </div>
+        <div class="dash-fav-box">
+          <div class="dash-fav-hdr">Favourite Reports</div>
+          <div class="dash-fav-item" onclick="MDI.open('rcpt_pmt_report', {kind:'RECEIPT'})">Receipt Report</div>
+          <div class="dash-fav-item" onclick="MDI.open('rcpt_pmt_report', {kind:'PAYMENT'})">Payment Report</div>
+          <div class="dash-fav-item" onclick="MDI.open('outstanding', {doc_type:'SAL'})">Sales Outstanding Report</div>
+          <div class="dash-fav-item" onclick="MDI.open('outstanding', {doc_type:'PUR'})">Purchase Outstanding Report</div>
+          <div class="dash-fav-item" onclick="MDI.open('gst_reports', {kind:'gstr1'})">GSTR-1 / 2 / 3B / 9 / HSN</div>
+          <div class="dash-fav-item" onclick="MDI.open('prod_report', {kind:'taka'})">Production Report (All)</div>
+        </div>
+      </div>
     </div>
   </main>
 
@@ -126,23 +198,27 @@
 
   <!-- Classic VB6 Status Bar -->
   <footer id="mdi-statusbar" class="no-print">
-    <div class="sb-cell" id="sb-company">Company: NEWTECH TEXTILES</div>
+    <div class="sb-cell" id="sb-company" onclick="Core.openCompanySwitcher()" style="cursor:pointer;font-weight:bold;color:#0a246a;">Company: NEWTECH TEXTILES</div>
     <div class="sb-cell" id="sb-gstin">GSTIN: -</div>
     <div class="sb-cell" id="sb-fy">FY: 2026-27</div>
-    <div class="sb-cell" id="sb-skin">Skin: Metallic</div>
-    <div class="sb-cell" style="color:#0a246a;font-weight:bold;">F2:New | Ctrl+S:Save | F4:Show | F5:PDF | F6:WhatsApp | Enter:Next</div>
+    <div class="sb-cell" id="sb-sync" onclick="Core.syncNow()" style="cursor:pointer;font-weight:bold;color:#1b5e20;" title="Click to sync offline queue">🟢 Online</div>
+    <div class="sb-cell" style="color:#0a246a;font-weight:bold;">F2:New | Ctrl+S:Save | F3:Pick | F4:Show | F5:PDF | F6:WA | F7:XLS | F8:SCAN | F9:Comp</div>
     <div class="sb-cell sb-right" id="sb-clock">--:--</div>
   </footer>
 
   <div id="print-area"></div>
 
+  <!-- Print / PDF Preview Modal with Format Switcher, XLS & WhatsApp Party/Owner -->
   <div id="pdf-modal" class="modal-overlay no-print" style="display:none;">
     <div class="modal-box">
       <div class="modal-header">
         <span id="pdf-modal-title">Print / PDF Preview</span>
-        <div>
-          <button class="vb-btn primary" onclick="window.print()">🖨️ Save PDF / Print</button>
-          <button class="vb-btn wa-btn" id="pdf-modal-wa" style="display:none;">📱 Send on WhatsApp</button>
+        <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+          <select id="pdf-format-sel" style="padding:3px;font-size:11px;display:none;"></select>
+          <button class="vb-btn primary" onclick="window.print()">🖨️ PDF / Print</button>
+          <button class="vb-btn xls-btn" id="pdf-modal-xls" style="display:none;">📗 Excel (.xls)</button>
+          <button class="vb-btn wa-btn" id="pdf-modal-wa-party" style="display:none;">📱 WA Party</button>
+          <button class="vb-btn wa-owner-btn" id="pdf-modal-wa-owner" style="display:none;">👔 WA Owner</button>
           <button class="vb-btn" onclick="Core.closePdfModal()">✖ Close</button>
         </div>
       </div>
@@ -150,12 +226,89 @@
     </div>
   </div>
 
+  <!-- Company Change Modal -->
+  <div id="company-modal" class="modal-overlay no-print" style="display:none;">
+    <div class="modal-box" style="max-width:650px;">
+      <div class="modal-header">
+        <span>Company Selection / Change (F9)</span>
+        <button class="vb-btn" onclick="Core.closeModal('company-modal')">✖</button>
+      </div>
+      <div class="modal-body" style="background:var(--bg-win);padding:12px;" id="company-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- WhatsApp Party / Owner Modal -->
+  <div id="wa-modal" class="modal-overlay no-print" style="display:none;">
+    <div class="modal-box" style="max-width:520px;">
+      <div class="modal-header">
+        <span>📱 Send via WhatsApp (Party / Owner)</span>
+        <button class="vb-btn" onclick="Core.closeModal('wa-modal')">✖</button>
+      </div>
+      <div class="modal-body" style="background:var(--bg-win);padding:12px;" id="wa-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- AI Image Scanner Modal -->
+  <div id="scan-modal" class="modal-overlay no-print" style="display:none;">
+    <div class="modal-box" style="max-width:860px;">
+      <div class="modal-header">
+        <span>📷 AI Smart Image Scanner (F8) — Auto-Fill Any Entry</span>
+        <button class="vb-btn" onclick="Core.closeModal('scan-modal')">✖</button>
+      </div>
+      <div class="modal-body" style="background:var(--bg-win);padding:12px;" id="scan-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div id="keys-modal" class="modal-overlay no-print" style="display:none;">
+    <div class="modal-box" style="max-width:640px;">
+      <div class="modal-header">
+        <span>⌨️ Keyboard Shortcuts (Alt+K)</span>
+        <button class="vb-btn" onclick="Core.closeModal('keys-modal')">✖</button>
+      </div>
+      <div class="modal-body" style="background:var(--bg-win);padding:12px;" id="keys-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Reusable Quick-Create Modal (Party / Broker / Item + HSN inline from any entry) -->
+  <div id="quick-modal" class="modal-overlay no-print" style="display:none;z-index:10050;">
+    <div class="modal-box" style="max-width:640px;">
+      <div class="modal-header">
+        <span id="quick-modal-title">Quick Create</span>
+        <button class="vb-btn" onclick="Core.closeModal('quick-modal')">✖</button>
+      </div>
+      <div class="modal-body" style="background:var(--bg-win);padding:12px;" id="quick-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Change My Password Modal -->
+  <div id="pw-modal" class="modal-overlay no-print" style="display:none;z-index:10060;">
+    <div class="modal-box" style="max-width:420px;">
+      <div class="modal-header">
+        <span>🔑 Change Password</span>
+        <button class="vb-btn" onclick="Core.closeModal('pw-modal')">✖</button>
+      </div>
+      <div class="modal-body" style="background:var(--bg-win);padding:12px;" id="pw-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Auth Login / First-Run Admin Setup Overlay -->
+  <div id="auth-overlay" class="no-print" style="display:none;">
+    <div class="auth-box" id="auth-box">
+      <div class="auth-hdr">NEWTECH GST ERP — User Sign In</div>
+      <div class="auth-body" id="auth-body">Checking authentication...</div>
+    </div>
+  </div>
+
   <script src="/js/core.js"></script>
+  <script src="/js/users.js"></script>
   <script src="/js/masters.js"></script>
+  <script src="/js/production.js"></script>
   <script src="/js/billing.js"></script>
   <script src="/js/accounts.js"></script>
   <script src="/js/inventory.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/settings.js"></script>
+  <script src="/js/scanner.js"></script>
 </body>
 </html>

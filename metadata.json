@@ -1,0 +1,5 @@
+{
+  "name": "NEWTECH GST ERP",
+  "description": "Multi-Company Textile GST ERP with Shared Taka & Worker Shift Production, Challan/Bill/Receipt/Payment Workflows, Multi-Format Reports, PDF/XLS Export, WhatsApp Sharing, and AI Image Scanning",
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
