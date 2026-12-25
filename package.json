@@ -1,0 +1,9 @@
+{
+  "name": "newtech-gst-erp",
+  "version": "2.0.0",
+  "description": "NEWTECH Classic MDI Accounting & Textile GST ERP",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
